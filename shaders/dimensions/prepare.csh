@@ -54,16 +54,15 @@ vec2 getPlayerMovementOffset() {
 
     vec2 previousPos = previousCameraPositionWave2.xz;
     vec2 movement = currentPos - previousPos;
-    #if WATER_SIM_SCALE == 0
-        return -20.0 * movement;
-    #else
-        return -40.0 * movement * WATER_SIM_SCALE;
-    #endif
+    return -WATER_SIM_TEXELS_PER_BLOCK * movement;
 }
 
 void main() {
     #if WATER_INTERACTION == 2
-    if (abs(frameTimeCounter - lastFrameTimeCount) > WATER_SIM_FRAMETIME) {
+    #if WATER_SIM_FRAMERATE > 0
+    lastFrameTimeCount = min(lastFrameTimeCount + clamp(frameTime, 0.0, 0.1), WATER_SIM_FRAMETIME * 2.0);
+    if (lastFrameTimeCount >= WATER_SIM_FRAMETIME) {
+    #endif
         noSimOngoing = noSimOngoingCheck;
         noSimOngoingCheck = true;
 
@@ -151,11 +150,7 @@ void main() {
                 }
             #endif
 
-            #if WATER_SIM_SCALE == 0
-                size *= 0.5;
-            #else
-                size *= WATER_SIM_SCALE;
-            #endif
+            size *= WATER_SIM_TEXELS_PER_BLOCK / 40.0;
 
             #if IRIS_VERSION >= 11004
             if(speed < 0.15 && isRiding) size = 0.01;
@@ -163,6 +158,8 @@ void main() {
 
             waterRoundSize = size;
         }
+    #if WATER_SIM_FRAMERATE > 0
     }
+    #endif
     #endif
 }

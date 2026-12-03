@@ -4,7 +4,37 @@
 #include "/lib/settings.glsl"
 layout (local_size_x = 32, local_size_y = 32, local_size_z = 1) in;
 
-#if WATER_SIM_SCALE == 0
+#if WATER_SIM_SCALE == -3
+    #if WATER_SIM_DISTANCE == 1
+        const ivec3 workGroups = ivec3(6, 6, 1);
+    #elif WATER_SIM_DISTANCE == 2
+        const ivec3 workGroups = ivec3(12, 12, 1);
+    #elif WATER_SIM_DISTANCE == 3
+        const ivec3 workGroups = ivec3(18, 18, 1);
+    #else
+        const ivec3 workGroups = ivec3(24, 24, 1);
+    #endif
+#elif WATER_SIM_SCALE == -2
+    #if WATER_SIM_DISTANCE == 1
+        const ivec3 workGroups = ivec3(8, 8, 1);
+    #elif WATER_SIM_DISTANCE == 2
+        const ivec3 workGroups = ivec3(16, 16, 1);
+    #elif WATER_SIM_DISTANCE == 3
+        const ivec3 workGroups = ivec3(24, 24, 1);
+    #else
+        const ivec3 workGroups = ivec3(32, 32, 1);
+    #endif
+#elif WATER_SIM_SCALE == -1
+    #if WATER_SIM_DISTANCE == 1
+        const ivec3 workGroups = ivec3(12, 12, 1);
+    #elif WATER_SIM_DISTANCE == 2
+        const ivec3 workGroups = ivec3(24, 24, 1);
+    #elif WATER_SIM_DISTANCE == 3
+        const ivec3 workGroups = ivec3(36, 36, 1);
+    #else
+        const ivec3 workGroups = ivec3(48, 48, 1);
+    #endif
+#elif WATER_SIM_SCALE == 0
     #if WATER_SIM_DISTANCE == 1
         const ivec3 workGroups = ivec3(16, 16, 1);
     #elif WATER_SIM_DISTANCE == 2
@@ -44,17 +74,24 @@ const ivec2 resolution = ivec2(workGroups.x * 32, workGroups.y * 32);
 
 uniform int frameCounter;
 uniform float frameTimeCounter;
+uniform float frameTime;
 
 #include "/lib/SSBOs.glsl"
 
 // Make this a smaller number for a smaller timestep.
 // Don't make it bigger than 1.4 or the universe will explode.
-#if WATER_SIM_SCALE == 0
-    const float delta = 0.6;
+#if WATER_SIM_SCALE == -3
+    const float deltaBase = 0.24;
+#elif WATER_SIM_SCALE == -2
+    const float deltaBase = 0.3;
+#elif WATER_SIM_SCALE == -1
+    const float deltaBase = 0.48;
+#elif WATER_SIM_SCALE == 0
+    const float deltaBase = 0.6;
 #elif WATER_SIM_SCALE == 1
-    const float delta = 1.0;
+    const float deltaBase = 1.0;
 #else
-    const float delta = 1.4;
+    const float deltaBase = 1.4;
 #endif
 
 #if IRIS_VERSION >= 11004
@@ -68,7 +105,16 @@ uniform float frameTimeCounter;
 
 void main() {
     #if WATER_INTERACTION == 2
-    if (abs(frameTimeCounter - lastFrameTimeCount) > WATER_SIM_FRAMETIME && (!noSimOngoing || onWaterSurface)) {
+    #if WATER_SIM_FRAMERATE > 0
+    if (lastFrameTimeCount >= WATER_SIM_FRAMETIME && (!noSimOngoing || onWaterSurface)) {
+        const float dtScale = 1.0;
+        const float delta = deltaBase;
+    #else
+    if (!noSimOngoing || onWaterSurface) {
+        float maxDtScale = min(1.38 / deltaBase, 2.5);
+        float dtScale = clamp(frameTime * 60.0, 0.05, maxDtScale);
+        float delta = deltaBase * dtScale;
+    #endif
         // if (frameCounter == 0) return;
         ivec2 imgCoord = ivec2(gl_GlobalInvocationID.xy);
         float dist = length(imgCoord-0.5*resolution);
@@ -95,13 +141,6 @@ void main() {
         float p_right = imageLoad(waveSim2, clamp(sampledCoord + ivec2(offset, 0), ivec2(offset), resolution - ivec2(offset))).r;
         float p_up = imageLoad(waveSim2, clamp(sampledCoord + ivec2(0, offset), ivec2(offset), resolution - ivec2(offset))).r;
 
-        // Change values so the screen boundaries aren't fixed.
-        //if (imgCoord.x == 0.5) p_left = p_right;
-        //if (imgCoord.x == resolution.x - 0.5) p_right = p_left;
-        //if (imgCoord.y == 0.5) p_down = p_up;
-        //if (imgCoord.y == resolution.y - 0.5) p_up = p_down;
-
-
         // Apply horizontal wave function
         pVel += delta * (-2.0 * pressure + p_right + p_left) / 4.0;
         // Apply vertical wave function (these could just as easily have been one line)
@@ -118,7 +157,7 @@ void main() {
         
         // Pressure damping to prevent it from building up forever.
         float distFade = smoothstep(0.49*resolution.x, 0.25*resolution.x, dist);
-        pressure *= 0.985 * distFade;
+        pressure *= pow(0.985, dtScale) * distFade;
         pVel *= distFade;
 
         if (onWaterSurface) {
@@ -135,15 +174,15 @@ void main() {
 
                     float shape = smoothstep(waterRoundSize, 0.7 * waterRoundSize, dist);
 
-                    pressure += shape * (smoothstep(-waterRoundSize * 0.75, waterRoundSize * 0.75, t)* 2.0 - 1.0);
+                    pressure += shape * (smoothstep(-waterRoundSize * 0.75, waterRoundSize * 0.75, t)* 2.0 - 1.0) * dtScale;
                 } else
             #endif
             {
-                pressure += smoothstep(waterRoundSize, 0.7*waterRoundSize, dist);
+                pressure += smoothstep(waterRoundSize, 0.7*waterRoundSize, dist) * dtScale;
             }
         }
 
-        if(abs(pressure) > 0.0) noSimOngoingCheck = false;
+        if(abs(pressure) > 0.0001) noSimOngoingCheck = false;
 
         imageStore(waveSim, imgCoord, vec4(pressure, pVel, 0.0, 0.0));
     }

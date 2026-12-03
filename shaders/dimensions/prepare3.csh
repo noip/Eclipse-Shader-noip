@@ -16,9 +16,10 @@ uniform vec3 relativeEyePosition;
 
 void main() {
   #if WATER_INTERACTION == 2
-    if (abs(frameTimeCounter - lastFrameTimeCount) > WATER_SIM_FRAMETIME) {
-      lastFrameTimeCount = frameTimeCounter;
-      
+    #if WATER_SIM_FRAMERATE > 0
+    if (lastFrameTimeCount >= WATER_SIM_FRAMETIME) {
+      lastFrameTimeCount -= WATER_SIM_FRAMETIME;
+    #endif
       #if IRIS_VERSION >= 11004
       if(isRiding) {
         previousCameraPositionWave2 = cameraPosition - relativeVehiclePosition;
@@ -27,7 +28,9 @@ void main() {
       {
         previousCameraPositionWave2 = cameraPosition - relativeEyePosition;
       }
+    #if WATER_SIM_FRAMERATE > 0
     }
+    #endif
 
     #if IRIS_VERSION >= 11004
     if(isRiding) {

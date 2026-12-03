@@ -934,32 +934,14 @@ if (gl_FragCoord.x * texelSize.x < 1.0  && gl_FragCoord.y * texelSize.y < 1.0 )	
 			#elif WATER_INTERACTION == 2
 
 				#ifdef PIXELATED_WAVES
-					#if WATER_SIM_SCALE == 0
-						const float NORMAL_SCALE = 20.0;
-					#elif WATER_SIM_SCALE == 1
-						const float NORMAL_SCALE = 40.0;
-					#else
-						const float NORMAL_SCALE = 80.0;
-					#endif
-
 					ivec2 normalSize = imageSize(waveSim2);
-					vec2 centeredUV = (worldPos.xz - previousCameraPositionWave2.xz) * NORMAL_SCALE;
+					vec2 centeredUV = (worldPos.xz - previousCameraPositionWave2.xz) * WATER_SIM_TEXELS_PER_BLOCK;
 					centeredUV += normalSize * 0.5;
 
 					if(centeredUV.x < normalSize.x && centeredUV.x > 0.0 && centeredUV.y < normalSize.y && centeredUV.y > 0.0 && abs(worldSpaceNormal.y) > 0.5 && !noSimOngoing) {
 						vec4 waves = imageLoad(waveSim2, ivec2(centeredUV));
 				#else
-					#if WATER_SIM_DISTANCE == 1
-						const float NORMAL_SCALE = 0.04;
-					#elif WATER_SIM_DISTANCE == 2
-						const float NORMAL_SCALE = 0.02;
-					#elif WATER_SIM_DISTANCE == 3
-						const float NORMAL_SCALE = 0.015;
-					#else
-						const float NORMAL_SCALE = 0.01;
-					#endif
-
-					vec2 waveUV = (worldPos.xz - previousCameraPositionWave2.xz) * NORMAL_SCALE;
+					vec2 waveUV = (worldPos.xz - previousCameraPositionWave2.xz) * (WATER_SIM_TEXELS_PER_BLOCK / vec2(textureSize(waveSim2Sampler, 0)));
 					if(length(waveUV) < 0.5 && abs(worldSpaceNormal.y) > 0.5 && !noSimOngoing) {
 						vec4 waves = texture(waveSim2Sampler, waveUV+0.5);
 				#endif
