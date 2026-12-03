@@ -160,25 +160,30 @@ void main() {
         pressure *= pow(0.985, dtScale) * distFade;
         pVel *= distFade;
 
-        if (onWaterSurface) {
+        if (onWaterSurface && waterRoundSize > 0.05) {
+            vec2 playerCenter = 0.5 * resolution - water_move_compensation_counter_SSBO;
+            vec2 texelPos = vec2(imgCoord) + 0.5;
+            vec2 p = texelPos - playerCenter;
+            float outerR = max(waterRoundSize, 1.25);
+            float innerR = max(0.0, min(0.7 * outerR, outerR - 1.25));
             #if IRIS_VERSION >= 11004
                 if(isRiding && vehicleId == ENTITY_BOAT) {
-                    vec2 p = imgCoord - 0.5 * resolution;
                     vec2 f = normalize(vehicleLookVector.xz);
 
                     float t = dot(p, f);
 
                     t = clamp(t, -waterRoundSize * 0.73, waterRoundSize * 0.73);
 
-                    float dist = length(p - f * t);
+                    float boatDist = length(p - f * t);
 
-                    float shape = smoothstep(waterRoundSize, 0.7 * waterRoundSize, dist);
+                    float shape = smoothstep(outerR, innerR, boatDist);
 
                     pressure += shape * (smoothstep(-waterRoundSize * 0.75, waterRoundSize * 0.75, t)* 2.0 - 1.0) * dtScale;
                 } else
             #endif
             {
-                pressure += smoothstep(waterRoundSize, 0.7*waterRoundSize, dist) * dtScale;
+                float playerDist = length(p);
+                pressure += smoothstep(outerR, innerR, playerDist) * dtScale;
             }
         }
 

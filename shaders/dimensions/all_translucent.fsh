@@ -935,13 +935,13 @@ if (gl_FragCoord.x * texelSize.x < 1.0  && gl_FragCoord.y * texelSize.y < 1.0 )	
 
 				#ifdef PIXELATED_WAVES
 					ivec2 normalSize = imageSize(waveSim2);
-					vec2 centeredUV = (worldPos.xz - previousCameraPositionWave2.xz) * WATER_SIM_TEXELS_PER_BLOCK;
+					vec2 centeredUV = (worldPos.xz - previousCameraPositionWave2.xz) * WATER_SIM_TEXELS_PER_BLOCK - water_move_compensation_counter_SSBO;
 					centeredUV += normalSize * 0.5;
 
 					if(centeredUV.x < normalSize.x && centeredUV.x > 0.0 && centeredUV.y < normalSize.y && centeredUV.y > 0.0 && abs(worldSpaceNormal.y) > 0.5 && !noSimOngoing) {
-						vec4 waves = imageLoad(waveSim2, ivec2(centeredUV));
+						vec4 waves = imageLoad(waveSim2, ivec2(floor(centeredUV)));
 				#else
-					vec2 waveUV = (worldPos.xz - previousCameraPositionWave2.xz) * (WATER_SIM_TEXELS_PER_BLOCK / vec2(textureSize(waveSim2Sampler, 0)));
+					vec2 waveUV = ((worldPos.xz - previousCameraPositionWave2.xz) * WATER_SIM_TEXELS_PER_BLOCK - water_move_compensation_counter_SSBO) / vec2(textureSize(waveSim2Sampler, 0));
 					if(length(waveUV) < 0.5 && abs(worldSpaceNormal.y) > 0.5 && !noSimOngoing) {
 						vec4 waves = texture(waveSim2Sampler, waveUV+0.5);
 				#endif
