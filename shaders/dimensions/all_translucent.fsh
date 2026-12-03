@@ -709,13 +709,14 @@ if (gl_FragCoord.x * texelSize.x < 1.0  && gl_FragCoord.y * texelSize.y < 1.0 )	
 	vec3 Albedo = toLinear(gl_FragData[0].rgb);
 
 	vec3 shadowPlayerPos = feetPlayerPos + gbufferModelViewInverse[3].xyz;
-	#if (defined DISTANT_HORIZONS && DH_CHUNK_FADING > 0) || defined RIPPLE_WATER
-		float viewDist = length(shadowPlayerPos); 
-	#endif
+	float viewDist = length(shadowPlayerPos);
+
+	vec3 vanillaWaterAlbedo = Albedo * sqrt(luma(Albedo));
+	float vanillaWaterAlpha = UnchangedAlpha;
 
 	#ifndef WhiteWorld
 		#ifdef VANILLA_LIKE_WATER
-			if (isWater) Albedo *= sqrt(luma(Albedo));
+			if (isWater) Albedo = vanillaWaterAlbedo;
 		#else
 			if (isWater){
 				Albedo = vec3(0.0);
@@ -759,6 +760,65 @@ if (gl_FragCoord.x * texelSize.x < 1.0  && gl_FragCoord.y * texelSize.y < 1.0 )	
 
 	vec3 normal = normalMat.xyz; // in viewSpace
 	vec3 geoNormals = viewToWorld(normal).xyz; // for refractions
+
+	#if !defined WhiteWorld && !defined VANILLA_LIKE_WATER
+		if (isWater) {
+			float surfaceFade = WATER_SURFACE_FADE_DIST > 0.5
+				? 1.0 - smoothstep(WATER_SURFACE_FADE_DIST * 0.4, WATER_SURFACE_FADE_DIST, viewDist)
+				: 1.0;
+			float surfaceBlend = clamp(WATER_SURFACE_OPACITY * surfaceFade, 0.0, 1.0);
+
+			float outA = clamp(vanillaWaterAlpha * surfaceBlend, 0.0, 1.0);
+			vec3 outPremul = vanillaWaterAlbedo * outA;
+
+			// Flowing / sloped water surface highlight (partial-block flow levels & waterfalls)
+			float flowSlope = length(geoNormals.xz);
+			float flowMask = smoothstep(0.015, 0.18, flowSlope);
+			if (WATER_FLOW_HIGHLIGHT > 0.001 && flowMask > 0.001) {
+				float cascadeMask = smoothstep(0.35, 0.95, flowSlope);
+				vec2 flowDirXZ = geoNormals.xz / max(flowSlope, 1e-4);
+				vec2 flowPerpXZ = vec2(-flowDirXZ.y, flowDirXZ.x);
+				// Stretch noise along the downhill flow direction for organic whitewater streaks
+				vec2 flowUV = vec2(dot(worldPos.xz, flowPerpXZ) * 0.14, dot(worldPos.xz, flowDirXZ) * 0.05 - frameTimeCounter * 0.12 * WATER_WAVE_SPEED);
+				float flowNoiseA = texture(noisetex, flowUV + vec2(0.0, worldPos.y * 0.06)).b;
+				float flowNoiseB = texture(noisetex, flowUV * 1.85 - vec2(0.17, frameTimeCounter * 0.08 * WATER_WAVE_SPEED + worldPos.y * 0.09)).b;
+				float texStreak = smoothstep(0.04, 0.35, luma(vanillaWaterAlbedo));
+				float flowPattern = mix(0.45, 1.0, clamp(flowNoiseA * 0.6 + flowNoiseB * 0.4, 0.0, 1.0)) * mix(0.65, 1.15, texStreak);
+				float flowDistFade = 1.0 - smoothstep(48.0, 96.0, viewDist);
+				float flowA = clamp(flowMask * flowPattern * WATER_FLOW_HIGHLIGHT * (0.32 + 0.28 * cascadeMask) * flowDistFade, 0.0, 0.85);
+				vec3 flowC = mix(vanillaWaterAlbedo * 1.35 + vec3(0.05, 0.10, 0.13), vec3(0.68, 0.80, 0.88), 0.45 + 0.35 * cascadeMask);
+
+				outPremul = flowC * flowA + outPremul * (1.0 - flowA);
+				outA = flowA + outA * (1.0 - flowA);
+			}
+
+			// Shallow-water edge / shoreline meniscus highlight
+			if (WATER_EDGE_MENISCUS > 0.001 && isEyeInWater == 0 && gl_FrontFacing) {
+				float opaqueDepth = texelFetch(depthtex1, ivec2(gl_FragCoord.xy), 0).x;
+				if (opaqueDepth > 0.56 && opaqueDepth < 1.0 && opaqueDepth > FragCoord.z) {
+					#ifdef TAA
+						vec3 opaqueViewPos = toScreenSpace(vec3(FragCoord.xy, opaqueDepth) * vec3(texelSize / RENDER_SCALE, 1.0) - vec3(vec2(tempOffset) * texelSize * 0.5, 0.0));
+					#else
+						vec3 opaqueViewPos = toScreenSpace(vec3(FragCoord.xy, opaqueDepth) * vec3(texelSize / RENDER_SCALE, 1.0));
+					#endif
+					float waterThickness = max(distance(opaqueViewPos, viewPos), 0.0);
+					float edgeRaw = pow(1.0 - smoothstep(0.0, 0.28, waterThickness), 2.0);
+					float edgeNoise = 0.72 + 0.28 * texture(noisetex, worldPos.xz * 0.10 + vec2(frameTimeCounter * 0.015 * WATER_WAVE_SPEED)).b;
+					float edgeDistFade = 1.0 - smoothstep(24.0, 56.0, viewDist);
+					float edgeA = clamp(edgeRaw * edgeNoise * WATER_EDGE_MENISCUS * 0.55 * edgeDistFade, 0.0, 0.75);
+					vec3 edgeC = mix(vanillaWaterAlbedo * 1.4 + vec3(0.08, 0.14, 0.18), vec3(0.72, 0.85, 0.90), 0.55);
+
+					outPremul = edgeC * edgeA + outPremul * (1.0 - edgeA);
+					outA = edgeA + outA * (1.0 - edgeA);
+				}
+			}
+
+			if (outA > 1.0/255.0) {
+				Albedo = outPremul / outA;
+				gl_FragData[0].a = max(gl_FragData[0].a, outA);
+			}
+		}
+	#endif
 
 	#if (defined PHYSICSMOD_OCEAN_SHADER && defined PHYSICS_OCEAN || defined PHYSICSMOD_OCEAN_SHADER_V2 || defined PHYSICS_OCEAN_V3)
 		vec3 waveNormal;
@@ -816,7 +876,7 @@ if (gl_FragCoord.x * texelSize.x < 1.0  && gl_FragCoord.y * texelSize.y < 1.0 )	
 
 	vec3 rippleBump = vec3(0.0);
 
-	#if !defined HAND && !defined VANILLA_LIKE_WATER
+	#if !defined HAND
 		if (isWater){
 			vec3 playerPos = shadowPlayerPos;
 			vec3 waterPos = playerPos;
@@ -1179,7 +1239,7 @@ if (gl_FragCoord.x * texelSize.x < 1.0  && gl_FragCoord.y * texelSize.y < 1.0 )	
 		float roughness = specularValues.r;
 		if(isWater) {
 			roughness = 1.0;
-			f0 = harcodedF0;
+			f0 = WATER_BASE_REFLECTIVITY;
 		}
 
 		if(UnchangedAlpha <= 0.0 && !isReflective) f0 = 0.0;

@@ -325,7 +325,6 @@ if (gl_FragCoord.x * texelSize.x < 1.0  && gl_FragCoord.y * texelSize.y < 1.0 )	
 
 	vec3 waterNormals = worldSpaceNormals;
 
-	#ifndef VANILLA_LIKE_WATER
 		if(iswater && abs(worldSpaceNormals.y) > 0.1){
 			vec3 waterPos = (playerPos+cameraPosition).xzy;
 
@@ -337,7 +336,6 @@ if (gl_FragCoord.x * texelSize.x < 1.0  && gl_FragCoord.y * texelSize.y < 1.0 )	
 
 			waterNormals.xz = bump.xy;
 		}
-	#endif
 
 	normals = worldToView(waterNormals);
     
@@ -362,14 +360,25 @@ if (gl_FragCoord.x * texelSize.x < 1.0  && gl_FragCoord.y * texelSize.y < 1.0 )	
 	vec3 Albedo = toLinear(gl_FragData[0].rgb);
 
 	#ifndef WhiteWorld
-	    #ifdef VANILLA_LIKE_WATER
-			if (iswater) Albedo *= sqrt(luma(Albedo));
-		#else
-	    	if (iswater){
-	    		Albedo = vec3(0.0);
-	    		gl_FragData[0].a = 1.0/255.0;
-	    	}
-        #endif
+		if (iswater) {
+			vec3 vanillaWaterAlbedo = Albedo * sqrt(luma(Albedo));
+			#ifdef VANILLA_LIKE_WATER
+				Albedo = vanillaWaterAlbedo;
+			#else
+				float surfaceFade = WATER_SURFACE_FADE_DIST > 0.5
+					? 1.0 - smoothstep(WATER_SURFACE_FADE_DIST * 0.4, WATER_SURFACE_FADE_DIST, viewDist)
+					: 1.0;
+				float surfaceBlend = clamp(WATER_SURFACE_OPACITY * surfaceFade, 0.0, 1.0);
+				float outA = clamp(UnchangedAlpha * surfaceBlend, 0.0, 1.0);
+				if (outA > 1.0/255.0) {
+					Albedo = vanillaWaterAlbedo;
+					gl_FragData[0].a = outA;
+				} else {
+					Albedo = vec3(0.0);
+					gl_FragData[0].a = 1.0/255.0;
+				}
+			#endif
+		}
     #endif
 
     // diffuse
@@ -442,7 +451,7 @@ if (gl_FragCoord.x * texelSize.x < 1.0  && gl_FragCoord.y * texelSize.y < 1.0 )	
 		float SSR_HIT_SKY_MASK = indoors;
 		
         float roughness = 0.0;
-		float f0 = 0.02;
+		float f0 = iswater ? WATER_BASE_REFLECTIVITY : 0.02;
 		// f0 = 0.9;
 
         vec3 reflectedVector = reflect(normalize(viewPos), normals);
@@ -476,7 +485,8 @@ if (gl_FragCoord.x * texelSize.x < 1.0  && gl_FragCoord.y * texelSize.y < 1.0 )	
             SunReflection = SUN_SPECULAR_MULT * DirectLightColor * Shadows * GGX(normalize(normals), -normalize(viewPos), normalize(WsunVec2), roughness, f0) * (1.0-Reflections.a);
         #endif
 
-		Reflections_Final = mix(FinalColor, mix(BackgroundReflection*SSR_HIT_SKY_MASK, Reflections.rgb, Reflections.a), fresnel);
+		vec3 diffuseContrib = iswater ? FinalColor * gl_FragData[0].a : FinalColor;
+		Reflections_Final = mix(diffuseContrib, mix(BackgroundReflection*SSR_HIT_SKY_MASK, Reflections.rgb, Reflections.a), fresnel);
 		Reflections_Final += SunReflection*SSR_HIT_SKY_MASK;
 
 		gl_FragData[0].a = gl_FragData[0].a + (1.0-gl_FragData[0].a) * fresnel;

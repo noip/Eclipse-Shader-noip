@@ -196,14 +196,26 @@ if (gl_FragCoord.x * texelSize.x < 1.0  && gl_FragCoord.y * texelSize.y < 1.0 )	
 	lightmap = lightmap / (30.0 / 32.0) - (1.0 / 32.0);
 
     #ifndef WhiteWorld
-		#ifdef VANILLA_LIKE_WATER
-			if (isWater) Albedo *= luma(Albedo);
-		#else
-			if (isWater){
-				Albedo = vec3(0.0);
-				gbuffer_data_0.a = 1.0/255.0;
-			}
-		#endif
+		if (isWater) {
+			vec3 vanillaWaterAlbedo = Albedo * sqrt(luma(Albedo));
+			#ifdef VANILLA_LIKE_WATER
+				Albedo = vanillaWaterAlbedo;
+			#else
+				float viewDist = length(feetPlayerPos);
+				float surfaceFade = WATER_SURFACE_FADE_DIST > 0.5
+					? 1.0 - smoothstep(WATER_SURFACE_FADE_DIST * 0.4, WATER_SURFACE_FADE_DIST, viewDist)
+					: 1.0;
+				float surfaceBlend = clamp(WATER_SURFACE_OPACITY * surfaceFade, 0.0, 1.0);
+				float outA = clamp(UnchangedAlpha * surfaceBlend, 0.0, 1.0);
+				if (outA > 1.0/255.0) {
+					Albedo = vanillaWaterAlbedo;
+					gbuffer_data_0.a = outA;
+				} else {
+					Albedo = vec3(0.0);
+					gbuffer_data_0.a = 1.0/255.0;
+				}
+			#endif
+		}
 	#endif
 
     vec3 normal = vec3(uint((parameters.face>>1)==2), uint((parameters.face>>1)==0), uint((parameters.face>>1)==1)) * (float(int(parameters.face)&1)*2-1);
@@ -303,7 +315,6 @@ if (gl_FragCoord.x * texelSize.x < 1.0  && gl_FragCoord.y * texelSize.y < 1.0 )	
 
 	vec3 FinalColor = (Indirect_lighting + Direct_lighting*indoors) * Albedo;
 	
-    #ifndef VANILLA_LIKE_WATER
 		if(isWater && abs(normal.y) > 0.1){
 			vec3 waterPos = (feetPlayerPos+cameraPosition).xzy;
 
@@ -315,7 +326,6 @@ if (gl_FragCoord.x * texelSize.x < 1.0  && gl_FragCoord.y * texelSize.y < 1.0 )	
 
 			normal.xz = bump.xy;
 		}
-	#endif
 
     vec3 normals = normalize(worldToView(normal));
 
@@ -327,7 +337,7 @@ if (gl_FragCoord.x * texelSize.x < 1.0  && gl_FragCoord.y * texelSize.y < 1.0 )	
 		float SSR_HIT_SKY_MASK = indoors;
 		
 		float roughness = 0.0;
-		float f0 = 0.02;
+		float f0 = isWater ? WATER_BASE_REFLECTIVITY : 0.02;
 
         vec3 reflectedVector = reflect(normalize(viewPos), normals);
 	    float normalDotEye = dot(normals, normalize(viewPos));
@@ -360,7 +370,8 @@ if (gl_FragCoord.x * texelSize.x < 1.0  && gl_FragCoord.y * texelSize.y < 1.0 )	
             SunReflection = SUN_SPECULAR_MULT * DirectLightColor * Shadows * GGX(normalize(normals), -normalize(viewPos), normalize(WsunVec2), roughness, f0) * (1.0-Reflections.a);
         #endif
 
-		Reflections_Final = mix(FinalColor, mix(BackgroundReflection*SSR_HIT_SKY_MASK, Reflections.rgb, Reflections.a), fresnel);
+		vec3 diffuseContrib = isWater ? FinalColor * gbuffer_data_0.a : FinalColor;
+		Reflections_Final = mix(diffuseContrib, mix(BackgroundReflection*SSR_HIT_SKY_MASK, Reflections.rgb, Reflections.a), fresnel);
 		Reflections_Final += SunReflection*SSR_HIT_SKY_MASK;
 
 		gbuffer_data_0.a = gbuffer_data_0.a + (1.0-gbuffer_data_0.a) * fresnel;
