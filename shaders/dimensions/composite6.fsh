@@ -345,7 +345,7 @@ vec3 closestToCamera5taps_DH(vec2 texcoord, sampler2D depth, sampler2D dhDepth, 
 #define LINEAR_ONLY 1
 #define NEAREST_AND_LINEAR 2
 
-vec4 computeTAA(vec2 texcoord, bool hand){
+vec4 computeTAA(vec2 texcoord){
 
 	vec2 jitter = offsets[framemod8]*texelSize*0.5;
 	vec2 adjTC = texcoord*RENDER_SCALE;
@@ -377,6 +377,14 @@ vec4 computeTAA(vec2 texcoord, bool hand){
 	#endif
 
 	vec2 velocity = previousPosition.xy - closestToCamera.xy;
+
+	// Sample hand mask for current and reprojected positions so newly disoccluded pixels
+	// behind the hand reject stale hand history instead of leaving a ghost trail.
+	ivec2 maxCoord = textureSize(colortex1, 0) - ivec2(1);
+	float dataUnpacked = decodeVec2(texelFetch(colortex1, clamp(ivec2(gl_FragCoord.xy * RENDER_SCALE), ivec2(0), maxCoord), 0).w).y;
+	float dataUnpacked2 = decodeVec2(texelFetch(colortex1, clamp(ivec2((previousPosition.xy / texelSize) * RENDER_SCALE), ivec2(0), maxCoord), 0).w).y;
+	bool hand = min(abs(dataUnpacked2 - 0.75), abs(dataUnpacked - 0.75)) < 0.01;
+
 	previousPosition.xy = texcoord + (hand ? vec2(0.0) : velocity);
 	float cameraMovement = length(velocity/texelSize);
 	
@@ -472,13 +480,7 @@ vec4 computeTAA(vec2 texcoord, bool hand){
 void main() {
 /* RENDERTARGETS:5 */
 	#ifdef TAA
-		vec2 taauTC = clamp(texcoord*RENDER_SCALE, vec2(0.0), RENDER_SCALE - texelSize*2.0);
-		
-		float dataUnpacked = decodeVec2(texelFetch(colortex1,ivec2(gl_FragCoord.xy*RENDER_SCALE),0).w).y; 
-		
-		bool hand = abs(dataUnpacked-0.75) < 0.01 && texture(depthtex1,taauTC).x < 1.0;
-		
-		vec4 color = computeTAA(texcoord, hand);
+		vec4 color = computeTAA(texcoord);
 
 		#ifdef SCREENSHOT_MODE
 			gl_FragData[0] = clamp(color, 0.0, 65000.0);
