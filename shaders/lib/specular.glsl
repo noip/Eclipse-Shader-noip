@@ -2145,7 +2145,8 @@ vec4 getEnvironmentReflections(
 	bool isHand,
 	float roughness,
 	inout float backgroundReflectMask,
-	inout vec3 backgroundTint
+	inout vec3 backgroundTint,
+	inout float selfReflectionAngle
 	#ifdef FORWARD_SPECULAR
 	,bool isWater
 	#endif
@@ -2198,6 +2199,17 @@ vec4 getEnvironmentReflections(
 	previousPosition.xy = projMAD(projMatrix, previousPosition).xy / -previousPosition.z * 0.5 + 0.5;
 	
 	if (previousPosition.x > 0.0 && previousPosition.y > 0.0 && previousPosition.x < 1.0 && previousPosition.y < 1.0) {
+		#if defined SSR_SELF_REFLECT_FIX && defined DEFERRED_SPECULAR
+			selfReflectionAngle = distance(gl_FragCoord.xy * texelSize / RENDER_SCALE - 0.5, raytracePos.xy - 0.5) > 0.005 ? 0.0 : 1.0;
+		#endif
+
+		// Reject reprojected hand pixels so turning the camera does not smear a hand afterimage in SSR.
+		#ifdef DEFERRED_SPECULAR
+			ivec2 maxCol1 = textureSize(colortex1, 0) - ivec2(1);
+			float dataUnpacked = decodeVec2(texelFetch(colortex1, clamp(ivec2((previousPosition.xy / texelSize) * RENDER_SCALE), ivec2(0), maxCol1), 0).w).y;
+			if (abs(dataUnpacked - 0.75) < 0.01 || isHand) previousPosition.xy = raytracePos.xy;
+		#endif
+
 		if(raytracePos.z > 0.9999999) backgroundReflectMask = 1.0;
 
 		#if defined OVERWORLD_SHADER
@@ -2406,7 +2418,8 @@ vec3 specularReflections(
 
 			#if DEFERRED_SSR_QUALITY > 0 || FORWARD_SSR_QUALITY > 0
 				vec3 backgroundTint = vec3(1.0);
-				enviornmentReflection = getEnvironmentReflections(reflectedVector_L, flatNormal, normal, playerPos, viewPos, noise, isHand, roughness, backgroundReflectMask, backgroundTint
+				float selfReflectionAngle = 0.0;
+				enviornmentReflection = getEnvironmentReflections(reflectedVector_L, flatNormal, normal, playerPos, viewPos, noise, isHand, roughness, backgroundReflectMask, backgroundTint, selfReflectionAngle
 				#ifdef FORWARD_SPECULAR
 				 ,isWater
 				#endif
@@ -2431,6 +2444,9 @@ vec3 specularReflections(
 			#endif
 
 			#if DEFERRED_SSR_QUALITY > 0 || FORWARD_SSR_QUALITY > 0
+				#if defined SSR_SELF_REFLECT_FIX && defined DEFERRED_SPECULAR
+					enviornmentReflection.rgb = mix(enviornmentReflection.rgb, DarkenedDiffuseLighting, selfReflectionAngle);
+				#endif
 				specularReflections = mix(specularReflections, enviornmentReflection.rgb, enviornmentReflection.a);
 			#endif
 

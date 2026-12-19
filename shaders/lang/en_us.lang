@@ -100,6 +100,8 @@ screen.EXPERIMENTAL_STUFF = Experimental Stuff
     value.MAX_COLORS_PER_CHANNEL.0 = Unlimited
 
 screen.DEBUG_STUFF = §cDebug Settings§r
+    option.SSR_SELF_REFLECT_FIX = SSR Self-Reflection Fix
+    option.SSR_SELF_REFLECT_FIX.comment = Smoothly blends screen-space reflections that hit their own surface back to diffuse lighting to prevent self-reflection artifacts. Default: ON.
 screen.LEGACY_STUFF = Legacy Settings
 screen.Mod_support = Settings For Supported Mods
 
