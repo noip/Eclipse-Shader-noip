@@ -1514,10 +1514,9 @@ vec3 doBlockLightLightingVoxel(
 				_minimumDensity += caveDetection * minimumDensity;
 			#elif defined NETHER_SHADER
 				vec3 progressW = rayProgress + cameraPosition;
-				density = cloudVol(progressW);
-
 				float dist = length(rayProgress);
 				float clearArea = 1.0 - min(max(1.0 - dist / 24.0,0.0),1.0);
+				density = cloudVol(progressW, clearArea);
 
 				float plumeDensity = min(density * pow(min(max(100.0-progressW.y,0.0)/30.0,1.0),4.0), pow(clamp(1.0 - dist/far,0.0,1.0),5.0));
 				plumeDensity *= NETHER_PLUME_DENSITY;
