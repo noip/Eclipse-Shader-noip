@@ -150,7 +150,9 @@
         "rainStrength",
         "unsigned_WsunVecSmooth",
         "unsigned_WmoonVecSmooth",
-        "isEyeInWater"
+        "isEyeInWater",
+        "randomPosXYZ",
+        "snapToGrid"
     ], 
     "samplers": [
         "vxDepthTexOpaque",
