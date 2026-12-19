@@ -56,6 +56,11 @@ float phaseRayleigh(float cosTheta) {
 	const vec2 mul_add = vec2(0.1, 0.28) * oneOverPi;
 	return cosTheta * mul_add.x + mul_add.y; // optimized version from [Elek09], divided by 4 pi for energy conservation
 }
+float HG_phase(float x, float g){
+	float gg = g * g;
+	return (gg * -0.25 + 0.25) * pow(max(-2.0 * (g * x) + (gg + 1.0), 1e-4), -1.5) / 3.14;
+}
+
 float fogPhase(float lightPoint){
 	float linear = clamp(-lightPoint*0.5+0.5,0.001,1.0);
 	float linear2 = 1.0 - clamp(lightPoint,0.0,1.0);
@@ -138,6 +143,8 @@ vec4 GetVolumetricFog(
 	///// ----- fog lighting
 	//Mie phase + somewhat simulates multiple scattering (Horizon zero down cloud approx)
 	float sunPhase = fogPhase(SdotV)*5.0;
+	float backScatterPhase = HG_phase(-SdotV, 0.25) * 2.0;
+	vec4 phaseLevels = vec4(HG_phase(SdotV, 0.80), HG_phase(SdotV, 0.55), HG_phase(SdotV, 0.35), HG_phase(SdotV, 0.10));
 	float skyPhase = 0.5 + pow(1.0-pow(1.0-clamp(rayDir.y*0.5+0.5,0.0,1.0),2.0),5.0)*2.0;
 	float rayL = phaseRayleigh(SdotV);
 
@@ -149,20 +156,19 @@ vec4 GetVolumetricFog(
 		AmbientColor = dot(AmbientColor,vec3(0.21, 0.72, 0.07)) * vec3(INDIRECTLIGHT_FOG_R,INDIRECTLIGHT_FOG_G,INDIRECTLIGHT_FOG_B);
 	#endif
 
-	vec3 skyLightPhased = AmbientColor;
-	vec3 LightSourcePhased = LightColor;
-
-	skyLightPhased *= skyPhase;
-	LightSourcePhased *= sunPhase;
+	vec3 skyLightPhased = AmbientColor * skyPhase;
+	vec3 fogLightBase = LightColor;
+	vec3 LightSourcePhased = LightColor * sunPhase;
 
 	#ifdef AMBIENT_LIGHT_ONLY
+		fogLightBase = vec3(0.0);
 		LightSourcePhased = vec3(0.0);
 	#endif
 
 	#ifdef PER_BIOME_ENVIRONMENT
-		vec3 biomeDirect = LightSourcePhased; 
+		vec3 biomeDirectFog = fogLightBase;
 		vec3 biomeIndirect = skyLightPhased;
-		float inBiome = BiomeVLFogColors(biomeDirect, biomeIndirect);
+		float inBiome = BiomeVLFogColors(biomeDirectFog, biomeIndirect);
 	#endif
 
 	float inACave = 1.0 - caveDetection;
@@ -227,12 +233,18 @@ vec4 GetVolumetricFog(
 		//------------------------------------
 			float fogVolumeCoeff = exp(-fogDensity*dd*dL); // this is like beer-lambert law or something
 
+			const float beerCoef = -4.0;
+			float powder = min(exp(beerCoef * exp(beerCoef * fogDensity)) * 3.5, 1.0);
+			float backscatter = powder * backScatterPhase;
+			float forwardscatter = mix(mix(phaseLevels.x, phaseLevels.y, powder), mix(phaseLevels.z, phaseLevels.w, powder), powder);
+			float fogHGPhase = 6.28 * (forwardscatter + backscatter);
+
 			#ifdef PER_BIOME_ENVIRONMENT
 				vec3 indirectLight = mix(skyLightPhased, biomeIndirect, maxDistance);
-				vec3 DirectLight = mix(LightSourcePhased, biomeDirect, maxDistance) * sh;
+				vec3 DirectLight = mix(fogLightBase, biomeDirectFog, maxDistance) * fogHGPhase * sh;
 			#else
 				vec3 indirectLight = skyLightPhased;
-				vec3 DirectLight = LightSourcePhased * sh;
+				vec3 DirectLight = fogLightBase * fogHGPhase * sh;
 			#endif
 
 			vec3 Lightning = Iris_Lightningflash_VLfog(progressP);
