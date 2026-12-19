@@ -438,14 +438,16 @@ vec4 VLTemporalFiltering(vec3 playerPosIn, in float referenceDepth, sampler2D de
   vec4 upsampledCurrentFrame = bilateralUpsample(gl_FragCoord.xy , colortex0, outerEdgeResults, referenceDepth, depth, hand, 2);
   // vec4 upsampledCurrentFrame = BilateralUpscale(colortex0, depth, gl_FragCoord.xy - 1.5, referenceDepth);
   
-	vec4 col1 = texture(colortex0, VLtexCoord + vec2( texelSize.x,  texelSize.y));
-	vec4 col2 = texture(colortex0, VLtexCoord + vec2( texelSize.x, -texelSize.y));
-	vec4 col3 = texture(colortex0, VLtexCoord + vec2(-texelSize.x, -texelSize.y));
-	vec4 col4 = texture(colortex0, VLtexCoord + vec2(-texelSize.x,  texelSize.y));
-	vec4 col5 = texture(colortex0, VLtexCoord + vec2( 0.0,			    texelSize.y));
-	vec4 col6 = texture(colortex0, VLtexCoord + vec2( 0.0,			   -texelSize.y));
-	vec4 col7 = texture(colortex0, VLtexCoord + vec2(-texelSize.x,  		    0.0));
-	vec4 col8 = texture(colortex0, VLtexCoord + vec2( texelSize.x,  		    0.0));
+	float clampRadius = mix(2.0, 1.0, clamp(length(velocity / texelSize) * 999999.0, 0.0, 1.0));
+
+	vec4 col1 = texture(colortex0, VLtexCoord + vec2( texelSize.x,  texelSize.y) * clampRadius);
+	vec4 col2 = texture(colortex0, VLtexCoord + vec2( texelSize.x, -texelSize.y) * clampRadius);
+	vec4 col3 = texture(colortex0, VLtexCoord + vec2(-texelSize.x, -texelSize.y) * clampRadius);
+	vec4 col4 = texture(colortex0, VLtexCoord + vec2(-texelSize.x,  texelSize.y) * clampRadius);
+	vec4 col5 = texture(colortex0, VLtexCoord + vec2( 0.0,			    texelSize.y) * clampRadius);
+	vec4 col6 = texture(colortex0, VLtexCoord + vec2( 0.0,			   -texelSize.y) * clampRadius);
+	vec4 col7 = texture(colortex0, VLtexCoord + vec2(-texelSize.x,  		    0.0) * clampRadius);
+	vec4 col8 = texture(colortex0, VLtexCoord + vec2( texelSize.x,  		    0.0) * clampRadius);
 
 	vec4 colMax = max(currentFrame,max(col1,max(col2,max(col3, max(col4, max(col5, max(col6, max(col7, col8))))))));
 	vec4 colMin = min(currentFrame,min(col1,min(col2,min(col3, min(col4, min(col5, min(col6, min(col7, col8))))))));
