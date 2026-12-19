@@ -97,9 +97,9 @@ vec3 calculateAtmosphere(vec3 background, vec3 viewVector, vec3 upVector, vec3 s
 
 	#ifdef SKY_GROUND
 		#if CUMULONIMBUS > 1
-			const float referenceHeight = 6000.0;
+			float referenceHeight = 6000.0;
 		#else
-			const float referenceHeight = CloudLayer0_height;
+			float referenceHeight = CloudLayer0_height;
 		#endif
 		float heightRelativeToClouds = clamp(1.0 - max(cameraPosition.y - referenceHeight,0.0) / 100.0 ,0.0,1.0);
 		float planetGround = mix(exp(-1.0 * pow(max(-viewVector.y*10. + 0.1,0.0),2.)), exp(-100.0 * pow(max(-viewVector.y*5. + 0.1,0.0),2.)), heightRelativeToClouds); // darken the ground in the sky.

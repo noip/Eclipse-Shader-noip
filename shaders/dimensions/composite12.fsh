@@ -92,14 +92,18 @@ vec3 luminanceCurve(vec3 color){
 }
 
 vec3 colorGrading(vec3 color) {
+	vec3 shadows_target = length(vec3(SHADOWS_GRADE_R, SHADOWS_GRADE_G, SHADOWS_GRADE_B)) < 0.001 ? vec3(0.0) : normalize(vec3(SHADOWS_GRADE_R, SHADOWS_GRADE_G, SHADOWS_GRADE_B));
+	vec3 mids_target = length(vec3(MIDS_GRADE_R, MIDS_GRADE_G, MIDS_GRADE_B)) < 0.001 ? vec3(0.0) : normalize(vec3(MIDS_GRADE_R, MIDS_GRADE_G, MIDS_GRADE_B));
+	vec3 highlights_target = length(vec3(HIGHLIGHTS_GRADE_R, HIGHLIGHTS_GRADE_G, HIGHLIGHTS_GRADE_B)) < 0.001 ? vec3(0.0) : normalize(vec3(HIGHLIGHTS_GRADE_R, HIGHLIGHTS_GRADE_G, HIGHLIGHTS_GRADE_B));
+
 	float grade_luma = dot(color, vec3(1.0 / 3.0));
   float shadows_amount = saturate(-6.0 * grade_luma + 2.75);
 	float mids_amount = saturate(-abs(6.0 * grade_luma - 3.0) + 1.25);
 	float highlights_amount = saturate(6.0 * grade_luma - 3.25);
 
-	vec3 graded_shadows = color * SHADOWS_TARGET * SHADOWS_GRADE_MUL * 1.7320508076;
-	vec3 graded_mids = color * MIDS_TARGET * MIDS_GRADE_MUL * 1.7320508076;
-	vec3 graded_highlights = color * HIGHLIGHTS_TARGET * HIGHLIGHTS_GRADE_MUL * 1.7320508076;
+	vec3 graded_shadows = color * shadows_target * SHADOWS_GRADE_MUL * 1.7320508076;
+	vec3 graded_mids = color * mids_target * MIDS_GRADE_MUL * 1.7320508076;
+	vec3 graded_highlights = color * highlights_target * HIGHLIGHTS_GRADE_MUL * 1.7320508076;
 
 	return saturate(graded_shadows * shadows_amount + graded_mids * mids_amount + graded_highlights * highlights_amount);
 }
