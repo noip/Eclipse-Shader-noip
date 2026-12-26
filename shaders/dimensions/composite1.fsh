@@ -504,7 +504,8 @@ vec2 SSRT_Shadows(vec3 viewPos, bool depthCheck, vec3 lightDir, float noise, boo
 
 	// return 1.0;
 
-	float shadows = 1.0;
+	float shadowMask = 0.0;
+	float shadows = 0.0;
 	float samples = 16.0;
 	float SSS = 0.0;
 
@@ -558,21 +559,29 @@ vec2 SSRT_Shadows(vec3 viewPos, bool depthCheck, vec3 lightDir, float noise, boo
 
 		float linearCurrentPos = swapperlinZ(newPos.z, _near, _far);
 		float linearSampledDepth = swapperlinZ(sampleDepth, _near, _far);
-		float dist = abs(linearSampledDepth - linearCurrentPos) / linearCurrentPos;
+		float dist2 = abs(linearSampledDepth - linearCurrentPos);
+		float dist = dist2 / linearCurrentPos;
 
 		if(sampleDepth < newPos.z){
-			if (dist < 0.035/(1.0+linearCurrentPos)) shadows = 0.0;
+			if (dist < 0.035/(1.0+linearCurrentPos)) shadowMask = 1.0;
+			// soft shadows with penumbra, by just adding up values as the loop goes on...
+			// have to do the leniency test outside the loop otherwise it would harm the sum
+			shadows += 1.0 / (0.01 + float(i)/5.33);
 		}
 
-		if (dist < SSSdistanceScale && isSSS){
-			vec3 newViewPos = toScreenSpace_SSRT(newPos.xy / RENDER_SCALE, sampleDepth, depthCheck);
+		if (isSSS && dist2 < SSSdistanceScale && dist2 < 0.02/(1.0+linearCurrentPos)){
 			float thing = clamp((sampleDepth - newPos.z) * 1000000000.0, 0.0, 1.0);
+			vec3 newViewPos = toScreenSpace_SSRT(newPos.xy / RENDER_SCALE, sampleDepth, depthCheck);
 			SSS += max(distanceScale3 - distance(newViewPos, viewPos) * thing, 0.0);
 		}
 
 		newPos += direction;
 		
 	}
+
+	shadows *= shadowMask;
+	shadows = exp2(-shadows);
+
 	return vec2(shadows, SSS / samples);
 }
 
